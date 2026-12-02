@@ -34,12 +34,10 @@ Codex CLI uses ~/.codex/config.toml (same fields, TOML syntax).
 package, use `node /abs/path/to/dist/index.js` as the command instead, with
 no args.)
 
-Before adding any environment variables, check whether
-~/.config/calimero/mcp/agent.json exists on my machine. If it does, register
-the server with no env vars at all - that file is a handoff from the
-Calimero desktop app and the server picks up the node URL and credentials
-from it automatically. If it does not exist, ask me for CALIMERO_NODE_URL
-(the node to connect to) and how I want to authenticate - either
+If a merod node runs on this machine, the server finds it on its own (from
+~/.calimero or by probing local ports), so try it with no env vars first.
+Otherwise ask me for CALIMERO_NODE_URL (the node to connect to - a local
+merod or a Calimero Cloud node) and how I want to authenticate - either
 CALIMERO_AUTH_TOKEN (plus optional CALIMERO_REFRESH_TOKEN), or
 CALIMERO_USERNAME plus CALIMERO_PASSWORD - and set those instead. If I don't
 know, ask me to check whether the node has auth enabled at all before
@@ -79,11 +77,11 @@ Add this to your MCP client's config:
 
 ### Prerequisites
 
-- A Calimero node running (the desktop app, or `merod` directly).
+- A Calimero node running: a local `merod`, or a Calimero Cloud node.
 - An application installed on that node.
 - **A context created for that application.**
   This is the step people miss: installing an application from the registry does not create a context, and most of this server's app tools need one to run against.
-  Create one in the desktop app, or via the `create_context` tool.
+  Create one with `meroctl`, or via the `create_context` tool.
 
 ## Environment variables
 
@@ -99,7 +97,7 @@ All optional; the server tries to discover a node and an identity on its own.
 | `CALIMERO_USERNAME` | Username for credential auth | - |
 | `CALIMERO_PASSWORD` | Password for credential auth | - |
 | `CALIMERO_PASSWORD_FILE` | File to read the password from, used when `CALIMERO_PASSWORD` is unset | - |
-| `CALIMERO_MCP_STATE_DIR` | Where the token cache and the desktop app's handoff file live | `~/.config/calimero/mcp` |
+| `CALIMERO_MCP_STATE_DIR` | Where the token cache lives | `~/.config/calimero/mcp` |
 | `CALIMERO_MCP_TOOLSETS` | Comma-separated toolsets to enable (`core`, `blobs`, `governance`); `core` is always on | all three |
 | `CALIMERO_REGISTRY_URL` | App registry that `search_registry` and `list_registry_versions` browse; set it to the node's `[registry] base_url` if that is not the public one | `https://apps.calimero.network` |
 | `CALIMERO_ACCOUNT_DIR` | Act as an account of its own instead of a node and its login: mero-bot's account directory when it runs as a cloud agent. mero-mcp signs with a device of its own, certified by that account's root, and works through the relay that admitted the account. The node and login variables are then ignored | unset |
@@ -109,20 +107,18 @@ All optional; the server tries to discover a node and an identity on its own.
 The server resolves which node to talk to in this order, stopping at the first match:
 
 1. `CALIMERO_NODE_URL`, if set.
-2. The desktop app's handoff file (`agent.json` in the state dir), if it names a node.
-3. A node under `CALIMERO_NODE_HOME` matching `CALIMERO_NODE_NAME`, if that variable is set.
-4. The single node under `CALIMERO_NODE_HOME`, if there's exactly one - or the one named `default`, if there are several.
-5. A live probe of common local ports.
+2. A node under `CALIMERO_NODE_HOME` matching `CALIMERO_NODE_NAME`, if that variable is set.
+3. The single node under `CALIMERO_NODE_HOME`, if there's exactly one - or the one named `default`, if there are several.
+4. A live probe of common local ports.
 
-For steps 3 and 4, the port comes from that node's own `config.toml` (its `[server]` listen address), not from an assumed default.
-Only the last-resort probe in step 5 guesses at conventional ports.
+For steps 2 and 3, the port comes from that node's own `config.toml` (its `[server]` listen address), not from an assumed default.
+Only the last-resort probe in step 4 guesses at conventional ports.
 
 ## Authentication
 
 The server picks the first of these that applies:
 
-0. **An account of its own** - with `CALIMERO_ACCOUNT_DIR` set, none of the below: no node and no login. mero-mcp acts as that account (mero-bot's, when it runs as a cloud agent), signing each request with a device of its own that the account's root certified, through the relay that admitted the account. Everything it does carries that account's name, and its role in each context caps what it can do; `node_status` reports `authMode: "account"`.
-1. **Handoff** - a token written by the desktop app's "Connect AI agent" action.
+1. **An account of its own** - with `CALIMERO_ACCOUNT_DIR` set, none of the below: no node and no login. mero-mcp acts as that account (mero-bot's, when it runs as a cloud agent), signing each request with a device of its own that the account's root certified, through the relay that admitted the account. Everything it does carries that account's name, and its role in each context caps what it can do; `node_status` reports `authMode: "account"`.
 2. **Token** - `CALIMERO_AUTH_TOKEN` (with an optional `CALIMERO_REFRESH_TOKEN`).
 3. **Credentials** - `CALIMERO_USERNAME` and `CALIMERO_PASSWORD` (or `CALIMERO_PASSWORD_FILE`).
 4. **None** - no auth is attempted; this only works against a node with no auth requirement.
@@ -130,7 +126,7 @@ The server picks the first of these that applies:
 Tokens are cached per node and identity under `CALIMERO_MCP_STATE_DIR`, so re-authentication only happens once.
 
 **On a node, the agent credential carries `admin` permission on the node.**
-It is a separate, revocable credential - not the same one the desktop app uses - but it is not scoped down, and every action it takes is attributed to the node's own identity exactly the way the desktop app's actions are.
+It is not scoped down, and every action it takes is attributed to the node's own identity.
 Anything an agent does through this server (installing an application, creating a context, calling a mutating method) is indistinguishable, on the node, from you having done it yourself.
 
 ## Tools
@@ -166,12 +162,11 @@ Each app's guide is also a resource at `calimero://apps/<application id>/<versio
 
 ## Verifying it works
 
-Two harnesses drive the built server over real MCP stdio against a real node.
-Both boot their own `merod` on port 2571 in a temp home and tear it down on the way out, so neither touches `~/.calimero` or your real state directory.
+A harness drives the built server over real MCP stdio against a real node.
+It boots its own `merod` on port 2571 in a temp home and tears it down on the way out, so it never touches `~/.calimero` or your real state directory.
 
 ```bash
 npm run e2e          # the protocol, the ABI-derived tools, app guides and method docs, and a round trip verified out of band
-npm run e2e:cycle    # admin login -> client key -> agent.json handoff, with zero credentials in the environment
 ```
 
 `MEROD_BINARY` selects the binary to boot, and defaults to core's `target/debug/merod`.

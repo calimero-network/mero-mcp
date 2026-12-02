@@ -23,7 +23,6 @@ npm install
 | `npm run build` | Compile to `dist/` |
 | `npm run test:bin` | Build, pack, install, and start by bin name |
 | `npm run e2e` | Protocol e2e against a real node |
-| `npm run e2e:cycle` | Full credential-handoff cycle against a real node |
 
 To drive your build from an MCP client, point it at `node /abs/path/to/dist/index.js`
 with no arguments — see [setup](/get-started/setup/#running-from-a-clone).
@@ -55,22 +54,16 @@ resolved by node itself: node reports the symlink path in `argv[1]` while
 `index.ts` would silently skip `main()` and exit 0. CI runs it on Node 20, 22 and 24
 because that resolution can break on a runtime the other jobs never use.
 
-## End-to-end harnesses
+## End-to-end harness
 
-Two harnesses drive the **built** server over real MCP stdio against a real node.
+A harness drives the **built** server over real MCP stdio against a real node.
 
 ```bash
 npm run e2e          # the protocol, the ABI-derived tools, app guides and method docs, and a round trip verified out of band
-npm run e2e:cycle    # admin login → client key → agent.json handoff, with zero credentials in the environment
 ```
 
-Both boot their own `merod` on port **2571** in a temp home and tear it down in a
-`finally`, so neither touches `~/.calimero` or your real state directory.
-
-`e2e-cycle` is the whole product cycle headless: the desktop app's contribution is one
-HTTP call plus one file write, so there is nothing a GUI would add — log in as admin,
-mint the agent its own client key, hand it over in `agent.json`, and let the server find
-the node and authenticate with nothing else to go on.
+It boots its own `merod` on port **2571** in a temp home and tears it down in a
+`finally`, so it never touches `~/.calimero` or your real state directory.
 
 ### The merod requirement
 

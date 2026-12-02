@@ -50,7 +50,7 @@ const CALL_MANY_INPUT = z.object({
 });
 
 const noContexts = (label: string) =>
-  `Application "${label}" has no contexts on this node. Create one in the Calimero desktop app, or use create_context.`;
+  `Application "${label}" has no contexts on this node. Create one with create_context.`;
 
 const severalContexts = (label: string, ids: string[]) =>
   `Application "${label}" has ${ids.length} contexts; pass context with one of: ${ids.join(', ')}`;

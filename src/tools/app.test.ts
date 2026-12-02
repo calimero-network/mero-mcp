@@ -731,7 +731,7 @@ test('select_app with no context says how to get one, and marks its tool names a
     assert.equal(summary.context, null);
     assert.equal(
       summary.note,
-      'Application "kv-store" has no contexts on this node. Create one in the Calimero desktop app, or use create_context.',
+      'Application "kv-store" has no contexts on this node. Create one with create_context.',
     );
     assert.deepEqual(summary.tools, ['kv_store_get', 'kv_store_set']);
     assert.match(summary.toolsNote, /mcp__<server>__<tool>/);

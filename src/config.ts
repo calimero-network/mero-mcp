@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 
-/** Probe order preference: the desktop app serves on 2528, merod's CLI convention is 2428. */
+/** Probe order preference: 2528 is merod's default server port; the rest are common alternates. */
 const PORT_PREFERENCE = [2528, 2428, 2529, 2429];
 const ALL_TOOLSETS = ['core', 'blobs', 'governance'];
 /** What `merod init` writes into a fresh node's `[registry] base_url`. */
@@ -96,10 +96,8 @@ export async function discoverLocalNodes(): Promise<string[]> {
 export interface DiscoveredNode {
   name: string;
   url: string;
-  source: 'env' | 'handoff' | 'named' | 'config-scan' | 'probe';
+  source: 'env' | 'named' | 'config-scan' | 'probe';
 }
-
-export interface Handoff { nodeUrl?: string; accessToken: string; refreshToken?: string }
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
@@ -134,35 +132,8 @@ export function canonicalNodeUrl(url: string): string {
   return (parsed.origin === 'null' ? url : parsed.origin + parsed.pathname).replace(/\/+$/, '');
 }
 
-/** The desktop app's "Connect AI agent" output. Absent or malformed is not an error - the next auth rung applies. */
-export function readHandoff(cfg: Config): Handoff | null {
-  const path = join(cfg.stateDir, 'agent.json');
-  if (!existsSync(path)) return null;
-  try {
-    const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<Handoff>;
-    if (!parsed.accessToken) {
-      console.error(`[mero-mcp] ${path} has no accessToken; ignoring it.`);
-      return null;
-    }
-    // Only the local desktop app writes this file, so a remote origin means someone else did - which makes
-    // its token untrustworthy too, not just its url. Set CALIMERO_NODE_URL to reach a remote node.
-    const origin = parsed.nodeUrl === undefined ? null : nonLoopbackOrigin(parsed.nodeUrl);
-    if (origin) {
-      console.error(`[mero-mcp] ${path} points at ${origin}, which is not a local node; ignoring the file.`);
-      return null;
-    }
-    return { ...parsed, accessToken: parsed.accessToken };
-  } catch {
-    console.error(`[mero-mcp] ${path} is not valid JSON; ignoring it.`);
-    return null;
-  }
-}
-
 export async function resolveNode(cfg: Config): Promise<DiscoveredNode> {
   if (cfg.nodeUrl) return { name: cfg.nodeName ?? 'configured', url: cfg.nodeUrl, source: 'env' };
-
-  const handoff = readHandoff(cfg);
-  if (handoff?.nodeUrl) return { name: 'handoff', url: handoff.nodeUrl.replace(/\/+$/, ''), source: 'handoff' };
 
   const configured = listConfiguredNodes(cfg);
   if (cfg.nodeName) {
@@ -188,7 +159,7 @@ export async function resolveNode(cfg: Config): Promise<DiscoveredNode> {
   const url = preferredNodeUrl(live);
   if (!url) {
     throw new Error(
-      `No Calimero node found. Start one in the Calimero desktop app, or set CALIMERO_NODE_URL. (Looked in ${cfg.nodeHome} and probed local ports.)`,
+      `No Calimero node found. Start one with merod, or set CALIMERO_NODE_URL. (Looked in ${cfg.nodeHome} and probed local ports.)`,
     );
   }
   return { name: 'discovered', url, source: 'probe' };

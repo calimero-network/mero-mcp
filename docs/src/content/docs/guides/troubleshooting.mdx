@@ -27,8 +27,7 @@ If tools fail and you cannot see why, find your client's MCP server log (in Clau
 ## `No Calimero node found`
 
 ```
-No Calimero node found. Start one in the Calimero desktop app, or set
-CALIMERO_NODE_URL. (Looked in ~/.calimero and probed local ports.)
+No Calimero node found. Start one with merod, or set CALIMERO_NODE_URL. (Looked in ~/.calimero and probed local ports.)
 ```
 
 Discovery found nothing at any rung. Either the node is not running, or it is
@@ -122,8 +121,7 @@ A handle binds one application, so the tools of the same package from another si
 ## `Application "x" has no contexts on this node`
 
 ```
-Application "kv-store" has no contexts on this node. Create one in the Calimero
-desktop app, or use create_context.
+Application "kv-store" has no contexts on this node. Create one with create_context.
 ```
 
 Installing an application does not create a context. This is the single most common
@@ -174,13 +172,9 @@ listening, TLS mismatch. Confirm with `node_status`, and check the URL with
 ## Auth failures
 
 `node_status` reports `authMode`. If it says `none` and calls are rejected, the node
-wants auth and the server found no credentials. If it says `handoff` but the node
-rejects the token, the handoff file may be stale — the desktop app's
-**Connect AI agent** action rewrites it.
-
-The server ignores a handoff file that points at a **non-loopback** origin and logs
-why: only the local desktop app writes that file, so a remote URL in it means
-something else did. Use `CALIMERO_NODE_URL` to reach a remote node.
+wants auth and the server found no credentials. If it says `token` but the node
+rejects it, the token may be expired or revoked — mint a fresh one and set
+`CALIMERO_AUTH_TOKEN` (and `CALIMERO_REFRESH_TOKEN`) again.
 
 Tokens are cached per node and identity under the state directory. To force
 re-authentication, delete `tokens-*.json` from `~/.config/calimero/mcp` (or your

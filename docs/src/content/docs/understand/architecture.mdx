@@ -19,7 +19,7 @@ mero-mcp
     └── generated tools ┘
     │  mero-js: HTTP admin API + JSON-RPC
     ▼
-Calimero node (merod / desktop app)
+Calimero node (merod / Calimero Cloud)
 ```
 
 One server process drives **one node**. There is no HTTP listener, no SSE, and no
@@ -41,7 +41,7 @@ It registers no prompts.
   - handle.ts       HMAC app handles
   - gate.ts         handle checks and refusals
   - guide.ts        guide parsing and delivery
-  - config.ts       env parsing, node discovery, the handoff file
+  - config.ts       env parsing, node discovery
   - node.ts         session creation, auth mode, the token store
   - session.ts      the lazy session proxy
   - abi.ts          application resolution and the ABI loader/cache
@@ -82,12 +82,12 @@ why `node_status` reads them *after* forcing a connection.
 
 1. **`resolveNode`** — walk the discovery rungs until one matches
    ([node discovery](/understand/node-discovery/)).
-2. **`pickAuthMode`** — handoff, then token, then credentials, then none
+2. **`pickAuthMode`** — token, then credentials, then none
    ([authentication](/understand/authentication/)).
 3. Build a `MeroJs` client with a per-node, per-identity `FileTokenStore`.
 
 How a node was *found* and what it is *called* are kept separate: `resolveNode`
-labels a node by its source (`handoff`, `discovered`), while the name reported to you
+labels a node by its source (`configured`, `discovered`), while the name reported to you
 comes only from its directory under `CALIMERO_NODE_HOME` or from
 `CALIMERO_NODE_NAME`. A node nothing names reports `nodeName: null` rather than
 inventing one.
