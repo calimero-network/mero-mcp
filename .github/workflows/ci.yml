@@ -97,8 +97,8 @@ jobs:
           curl -fsSL "https://github.com/calimero-network/core/releases/download/$TAG/merod_x86_64-unknown-linux-gnu.tar.gz" | tar xz
           chmod +x ./merod
 
-      # Both scripts boot their own merod on 2571, provision it from the committed
-      # fixtures, and tear it down in a finally - identical to how they run locally,
+      # The script boots its own merod on 2571, provisions it from the committed
+      # fixtures, and tears it down in a finally - identical to how it runs locally,
       # so there is nothing CI-only here to drift.
       - name: Protocol e2e
         env:
@@ -111,16 +111,6 @@ jobs:
           grep -qE "[1-9][0-9]* passed, 0 failed, 0 skipped" e2e.log \
             || { echo "::error::e2e did not report a full pass - refusing a vacuous green"; exit 1; }
 
-      - name: Full-cycle e2e
-        env:
-          MEROD_BINARY: ${{ github.workspace }}/merod
-          NO_COLOR: '1'
-        run: |
-          set -o pipefail
-          npm run e2e:cycle 2>&1 | tee e2e-cycle.log
-          grep -qE "[1-9][0-9]* passed, 0 failed, 0 skipped" e2e-cycle.log \
-            || { echo "::error::e2e:cycle did not report a full pass - refusing a vacuous green"; exit 1; }
-
       - name: Upload e2e logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -128,9 +118,7 @@ jobs:
           name: e2e-logs
           path: |
             e2e.log
-            e2e-cycle.log
             merod-e2e.log
-            merod-cycle.log
           if-no-files-found: warn
 
       - name: Stop any surviving node

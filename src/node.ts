@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, unlinkSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { MeroJs, type TokenStore, type TokenData } from '@calimero-network/mero-js';
-import type { Config, DiscoveredNode, Handoff } from './config.ts';
-import { canonicalNodeUrl, resolveNode, readHandoff, listConfiguredNodes } from './config.ts';
+import type { Config, DiscoveredNode } from './config.ts';
+import { canonicalNodeUrl, resolveNode, listConfiguredNodes } from './config.ts';
 import { tracedFetch } from './trace.ts';
 import { withFileLock } from './file-lock.ts';
 import { connectAccount } from './account.ts';
 
 /** `account`: no node login at all, but an account of its own whose device signs each request. */
-export type AuthMode = 'handoff' | 'token' | 'credentials' | 'none' | 'account';
+export type AuthMode = 'token' | 'credentials' | 'none' | 'account';
 
 export interface NodeSession {
   url: string;
@@ -20,7 +20,7 @@ export interface NodeSession {
 }
 
 /**
- * resolveNode labels a node by how it was found ('handoff', 'discovered'), which is a source and
+ * resolveNode labels a node by how it was found ('configured', 'discovered'), which is a source and
  * not a name. Only its directory under nodeHome - the name list_nodes reports - or CALIMERO_NODE_NAME names one.
  */
 export function nodeNameFor(cfg: Config, node: DiscoveredNode): string | undefined {
@@ -105,8 +105,7 @@ export function isNewerCredential(injected: string, stored: TokenData | null): b
   return fresh !== null && held !== null && fresh > held;
 }
 
-export function pickAuthMode(cfg: Config, handoff: Handoff | null): AuthMode {
-  if (handoff?.accessToken) return 'handoff';
+export function pickAuthMode(cfg: Config): AuthMode {
   if (cfg.authToken) return 'token';
   if (cfg.username && cfg.password) return 'credentials';
   return 'none';
@@ -119,8 +118,7 @@ export async function createSession(cfg: Config): Promise<NodeSession> {
   }
   const node = await resolveNode(cfg);
   const url = canonicalNodeUrl(node.url);
-  const handoff = readHandoff(cfg);
-  const authMode = pickAuthMode(cfg, handoff);
+  const authMode = pickAuthMode(cfg);
   const store = new FileTokenStore(cfg.stateDir, url, cfg.username);
 
   const mero = new MeroJs({
@@ -131,8 +129,7 @@ export async function createSession(cfg: Config): Promise<NodeSession> {
   });
 
   const injected =
-    authMode === 'handoff' ? { access_token: handoff!.accessToken, refresh_token: handoff!.refreshToken ?? '' }
-    : authMode === 'token' ? { access_token: cfg.authToken!, refresh_token: cfg.refreshToken ?? '' }
+    authMode === 'token' ? { access_token: cfg.authToken!, refresh_token: cfg.refreshToken ?? '' }
     : null;
   if (injected && isNewerCredential(injected.access_token, store.getTokens())) {
     mero.setTokenData({ ...injected, expires_at: 0 });

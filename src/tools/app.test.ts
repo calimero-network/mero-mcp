@@ -494,10 +494,10 @@ for (const era of ['2025-11-25', '2026-07-28'] as const) {
       const got = await s.call('kv_store_get', { app_handle: kvHandle, key: 'k' });
       const added = await s.call('notes_add', { app_handle: notesHandle, body: 'x' });
       if (era === '2025-11-25') {
-        assert.deepEqual(get.outputSchema, { type: 'object', properties: { result: { anyOf: [{ type: 'string' }, { type: 'null' }] } }, required: ['result'] });
+        assert.deepEqual(get.outputSchema, { type: 'object', properties: { result: { type: ['string', 'null'] } }, required: ['result'] });
         assert.deepEqual(got.structuredContent, { result: 'v' });
       } else {
-        assert.deepEqual(get.outputSchema, { anyOf: [{ type: 'string' }, { type: 'null' }] });
+        assert.deepEqual(get.outputSchema, { type: ['string', 'null'] });
         assert.equal(got.structuredContent, 'v');
       }
       assert.deepEqual(added.structuredContent, { id: 7 });
@@ -731,7 +731,7 @@ test('select_app with no context says how to get one, and marks its tool names a
     assert.equal(summary.context, null);
     assert.equal(
       summary.note,
-      'Application "kv-store" has no contexts on this node. Create one in the Calimero desktop app, or use create_context.',
+      'Application "kv-store" has no contexts on this node. Create one with create_context.',
     );
     assert.deepEqual(summary.tools, ['kv_store_get', 'kv_store_set']);
     assert.match(summary.toolsNote, /mcp__<server>__<tool>/);

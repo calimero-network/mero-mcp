@@ -246,7 +246,7 @@ export function schemaBuilder(m: AbiManifest, mode: SchemaMode = 'input') {
         delete jsonSchema.anyOf;
       },
     }) as Record<string, unknown>;
-    return json;
+    return inlineRoot(json);
   };
 
   return {
@@ -257,7 +257,30 @@ export function schemaBuilder(m: AbiManifest, mode: SchemaMode = 'input') {
   };
 }
 
-export const inputShapeForMethod = (method: AbiMethod, m: AbiManifest): Record<string, z.ZodType> => schemaBuilder(m).params(method);
+/**
+ * A named type at the root comes out as `{$ref: '#/$defs/X', $defs}`. MCP wants the schema itself at the
+ * root (an outputSchema must say `type: object` there), so the root definition moves up and a
+ * recursive reference to it becomes `#`.
+ */
+function inlineRoot(json: Record<string, unknown>): Record<string, unknown> {
+  const { $ref, $defs, ...rest } = json as { $ref?: unknown; $defs?: Record<string, unknown> };
+  const prefix = '#/$defs/';
+  if (typeof $ref !== 'string' || !$ref.startsWith(prefix) || !$defs) return json;
+  const name = $ref.slice(prefix.length);
+  const { [name]: root, ...others } = $defs;
+  if (!root || typeof root !== 'object') return json;
+  const target = `${prefix}${name}`;
+  const repoint = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(repoint);
+    if (!v || typeof v !== 'object') return v;
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === '$ref' && x === target ? '#' : repoint(x)]));
+  };
+  const out = repoint({ ...rest, ...(root as Record<string, unknown>) }) as Record<string, unknown>;
+  if (Object.keys(others).length) out.$defs = repoint(others);
+  return out;
+}
+
+export const inputShapeForMethod =(method: AbiMethod, m: AbiManifest): Record<string, z.ZodType> => schemaBuilder(m).params(method);
 
 export const parseArgs = (method: AbiMethod, m: AbiManifest, args: unknown) => z.object(inputShapeForMethod(method, m)).parse(args);
 

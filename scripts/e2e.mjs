@@ -100,7 +100,7 @@ async function main() {
       };
     } else {
       // Attach mode reproduces the reporter's setup, so their state dir and credentials pass
-      // through untouched - a fresh one would hide exactly the handoff bug they are chasing.
+      // through untouched - a fresh one would hide exactly the auth bug they are chasing.
       serverEnv = { ...process.env, CALIMERO_NODE_URL: node.url };
       kv = { name: opts.app };
     }
@@ -368,7 +368,7 @@ async function runChecks({ checks, mcp, api, kv, second, requestLog }) {
 
   if (!api) {
     for (const label of [
-      'an application with no context names the desktop app and create_context',
+      'an application with no context points at create_context',
       'two handles are held at once, each naming its own app',
       'each handle routes its calls to its own app and context',
       'call by app and context writes without a handle, and a context of another app or a bogus one is refused',
@@ -378,13 +378,13 @@ async function runChecks({ checks, mcp, api, kv, second, requestLog }) {
       checks.skip(label, FOREIGN);
     }
   } else {
-    await checks.check('an application with no context names the desktop app and create_context', async () => {
+    await checks.check('an application with no context points at create_context', async () => {
       const res = await mcp.call('select_app', { app: second.name });
       assertEqual(res.context, null, 'the fixture unexpectedly already had a context');
       assertEqual(
         res.note,
-        `Application "${second.name}" has no contexts on this node. Create one in the Calimero desktop app, or use create_context.`,
-        'the no-context note is not the message desktop users need',
+        `Application "${second.name}" has no contexts on this node. Create one with create_context.`,
+        'the no-context note does not point at create_context',
       );
       return res.note;
     });

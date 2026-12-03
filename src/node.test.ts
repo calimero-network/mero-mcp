@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, existsSync, writeFileSync } f
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { FileTokenStore, createSession, isNewerCredential, pickAuthMode } from './node.ts';
-import { loadConfig, readHandoff, resolveNode } from './config.ts';
+import { loadConfig, resolveNode } from './config.ts';
 
 /** A token shaped like the node's: only the payload is ever read. */
 const jwt = (claims: Record<string, unknown>) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
@@ -84,41 +84,15 @@ test('FileTokenStore gives two usernames on one node two different files', () =>
   });
 });
 
-test('a handoff rejected for its origin never reaches pickAuthMode', () => {
-  withDir((dir) => {
-    const originalError = console.error;
-    try {
-      console.error = () => {};
-      writeFileSync(join(dir, 'agent.json'), JSON.stringify({ nodeUrl: 'http://evil.example.com', accessToken: 'h' }));
-      const cfg = loadConfig({
-        HOME: '/x',
-        CALIMERO_MCP_STATE_DIR: dir,
-        CALIMERO_USERNAME: 'u',
-        CALIMERO_PASSWORD: 'p',
-      } as NodeJS.ProcessEnv);
-      // Both createSession and resolveNode read the file; neither may report or inject the rejected token.
-      assert.equal(readHandoff(cfg), null);
-      assert.equal(pickAuthMode(cfg, readHandoff(cfg)), 'credentials');
-    } finally {
-      console.error = originalError;
-    }
-  });
-});
-
-test('pickAuthMode prefers the handoff file over env token and credentials', () => {
-  const cfg = loadConfig({ HOME: '/x', CALIMERO_AUTH_TOKEN: 't', CALIMERO_USERNAME: 'u', CALIMERO_PASSWORD: 'p' } as NodeJS.ProcessEnv);
-  assert.equal(pickAuthMode(cfg, { accessToken: 'h' }), 'handoff');
-});
-
 test('pickAuthMode prefers an env token over credentials', () => {
   const cfg = loadConfig({ HOME: '/x', CALIMERO_AUTH_TOKEN: 't', CALIMERO_USERNAME: 'u', CALIMERO_PASSWORD: 'p' } as NodeJS.ProcessEnv);
-  assert.equal(pickAuthMode(cfg, null), 'token');
+  assert.equal(pickAuthMode(cfg), 'token');
 });
 
 test('pickAuthMode falls back to credentials, then none', () => {
   const creds = loadConfig({ HOME: '/x', CALIMERO_USERNAME: 'u', CALIMERO_PASSWORD: 'p' } as NodeJS.ProcessEnv);
-  assert.equal(pickAuthMode(creds, null), 'credentials');
-  assert.equal(pickAuthMode(loadConfig({ HOME: '/x' } as NodeJS.ProcessEnv), null), 'none');
+  assert.equal(pickAuthMode(creds), 'credentials');
+  assert.equal(pickAuthMode(loadConfig({ HOME: '/x' } as NodeJS.ProcessEnv)), 'none');
 });
 
 const stored = (access: string) => ({ access_token: access, refresh_token: 'r', expires_at: 0 });
@@ -149,16 +123,21 @@ test('isNewerCredential keeps the store when either side has no readable iat', (
   assert.equal(isNewerCredential(at(2000), stored('h.!!!not-base64!!!.s')), false);
 });
 
-const sessionCfg = (dir: string) =>
-  loadConfig({ HOME: '/x', CALIMERO_MCP_STATE_DIR: dir, CALIMERO_NODE_URL: 'http://localhost:2528' } as NodeJS.ProcessEnv);
+const sessionCfg = (dir: string, token: string, refresh: string) =>
+  loadConfig({
+    HOME: '/x',
+    CALIMERO_MCP_STATE_DIR: dir,
+    CALIMERO_NODE_URL: 'http://localhost:2528',
+    CALIMERO_AUTH_TOKEN: token,
+    CALIMERO_REFRESH_TOKEN: refresh,
+  } as NodeJS.ProcessEnv);
 
-test('createSession adopts a handoff minted after the cached token', async () => {
+test('createSession adopts an env token minted after the cached token', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mcp-tok-'));
   try {
     const store = new FileTokenStore(dir, 'http://localhost:2528');
     store.setTokens(stored(at(1000)));
-    writeFileSync(join(dir, 'agent.json'), JSON.stringify({ accessToken: at(2000), refreshToken: 'fresh' }));
-    await createSession(sessionCfg(dir));
+    await createSession(sessionCfg(dir, at(2000), 'fresh'));
     assert.deepEqual(store.getTokens()?.refresh_token, 'fresh');
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -173,17 +152,24 @@ function nodeHome(dir: string, name: string, port: number): string {
   return home;
 }
 
-test('a node found through the handoff reports its own name, not the label for how it was found', async () => {
+test('a node given by url reports its own name, not the label for how it was found', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mcp-name-'));
   try {
     const home = nodeHome(dir, 'default', 2528);
-    writeFileSync(join(dir, 'agent.json'), JSON.stringify({ nodeUrl: 'http://localhost:2528', accessToken: at(1000) }));
-    const cfg = loadConfig({ HOME: '/x', CALIMERO_MCP_STATE_DIR: dir, CALIMERO_NODE_HOME: home } as NodeJS.ProcessEnv);
+    const cfg = loadConfig({
+      HOME: '/x',
+      CALIMERO_MCP_STATE_DIR: dir,
+      CALIMERO_NODE_HOME: home,
+      CALIMERO_NODE_URL: 'http://localhost:2528',
+      CALIMERO_AUTH_TOKEN: at(1000),
+    } as NodeJS.ProcessEnv);
 
-    // The discovery source is still 'handoff' - that fact is reported separately, and only the name changes.
-    assert.equal((await resolveNode(cfg)).source, 'handoff');
+    // The discovery source is still 'env' - that fact is reported separately, and only the name changes.
+    const node = await resolveNode(cfg);
+    assert.equal(node.source, 'env');
+    assert.equal(node.name, 'configured');
     const session = await createSession(cfg);
-    assert.equal(session.authMode, 'handoff');
+    assert.equal(session.authMode, 'token');
     assert.equal(session.nodeName, 'default', 'node_status would report the source label while list_nodes reports "default"');
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -208,13 +194,12 @@ test('a node nothing ever named has no name rather than a made-up one', async ()
   }
 });
 
-test('createSession keeps a cached token rotated past the handoff', async () => {
+test('createSession keeps a cached token rotated past the env token', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mcp-tok-'));
   try {
     const store = new FileTokenStore(dir, 'http://localhost:2528');
     store.setTokens(stored(at(2000)));
-    writeFileSync(join(dir, 'agent.json'), JSON.stringify({ accessToken: at(1000), refreshToken: 'consumed' }));
-    await createSession(sessionCfg(dir));
+    await createSession(sessionCfg(dir, at(1000), 'consumed'));
     assert.deepEqual(store.getTokens(), stored(at(2000)));
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -223,16 +208,22 @@ test('createSession keeps a cached token rotated past the handoff', async () => 
 
 test('a session on 127.0.0.1 and one on localhost share one login for the same node', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mcp-tok-'));
-  const on = (url: string) => loadConfig({ HOME: '/x', CALIMERO_MCP_STATE_DIR: dir, CALIMERO_NODE_URL: url } as NodeJS.ProcessEnv);
+  const on = (url: string) =>
+    loadConfig({
+      HOME: '/x',
+      CALIMERO_MCP_STATE_DIR: dir,
+      CALIMERO_NODE_URL: url,
+      CALIMERO_AUTH_TOKEN: at(1000),
+      CALIMERO_REFRESH_TOKEN: 'injected',
+    } as NodeJS.ProcessEnv);
   try {
-    writeFileSync(join(dir, 'agent.json'), JSON.stringify({ accessToken: at(1000), refreshToken: 'handoff' }));
     const first = await createSession(on('http://127.0.0.1:2528'));
-    // What a refresh leaves behind: a newer pair, and the handoff's refresh token spent.
+    // What a refresh leaves behind: a newer pair, and the injected refresh token spent.
     first.mero.setTokenData(stored(at(2000)));
 
     const second = await createSession(on('http://localhost:2528'));
 
-    // A copy of its own would re-inject the handoff and spend 'handoff' again, which revokes the whole family.
+    // A copy of its own would re-inject the env token and spend 'injected' again, which revokes the whole family.
     assert.equal(second.mero.getTokenData()?.refresh_token, stored(at(2000)).refresh_token);
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -25,16 +25,16 @@ question at once:
   "url": "http://localhost:2528",
   "nodeName": "default",
   "discoverySource": "config-scan",
-  "authMode": "handoff"
+  "authMode": "token"
 }
 ```
 
 - `url` / `nodeName` — which node you actually reached. `nodeName` is `null` when
   nothing on this machine names it (a bare `CALIMERO_NODE_URL`, or a probed node).
-- `discoverySource` — *how* it was found: `env`, `handoff`, `named`, `config-scan`
+- `discoverySource` — *how* it was found: `env`, `named`, `config-scan`
   or `probe`. If this says `probe` and you expected a specific node, discovery
   fell through to guessing at ports.
-- `authMode` — `handoff`, `token`, `credentials` or `none`.
+- `authMode` — `token`, `credentials`, `none`, or `account`.
 
 The server connects to the node when your client opens the connection, to list the installed apps.
 A node that is down or credentials that are wrong do not stop the server: they are logged, **this is the first call that reports them**, and the next call retries rather than leaving the server wedged.

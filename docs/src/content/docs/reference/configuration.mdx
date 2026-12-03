@@ -8,8 +8,8 @@ sidebar:
 import { Aside } from '@astrojs/starlight/components';
 
 All variables are optional — the server discovers a node and an identity on its own.
-Set them when discovery is not enough: a remote node, several local nodes, or a node
-with auth enabled and no desktop handoff.
+Set them when discovery is not enough: a remote or Cloud node, several local nodes, or
+a node with auth enabled.
 
 Every value is trimmed, and an empty string counts as unset.
 
@@ -49,11 +49,8 @@ Prefer `CALIMERO_PASSWORD_FILE` over `CALIMERO_PASSWORD` — MCP client configs
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `CALIMERO_MCP_STATE_DIR` | Where the token cache and the desktop handoff file live | `~/.config/calimero/mcp` |
+| `CALIMERO_MCP_STATE_DIR` | Where the token cache lives | `~/.config/calimero/mcp` |
 
-Two things live here:
-
-- **`agent.json`** — the desktop app's handoff file (node URL + tokens).
 - **`tokens-<hash>.json`** — the token cache, keyed by node URL + username, written
   `0600` in a directory created `0700`. Delete these to force re-authentication.
 
@@ -135,6 +132,6 @@ CALIMERO_NODE_URL = "http://localhost:2428"
 
 Not configurable, but worth knowing: the last-resort discovery probe tries
 `http://localhost:` on **2528, 2428, 2529, 2429**, preferring them in that order.
-2528 is the desktop app's port; 2428 is `merod`'s CLI convention. Anything else needs
+2528 is `merod`'s default server port. Anything else needs
 `CALIMERO_NODE_URL` — or a node config under `CALIMERO_NODE_HOME`, whose port is read
 from its own `config.toml` rather than guessed.

@@ -17,9 +17,7 @@ connects to a node when the client opens the connection.
 
 1. **Node.js 20 or newer.** `npx` comes with it.
 
-2. **A running Calimero node** — start one in the
-   [Calimero desktop app](https://github.com/calimero-network/tauri-app), or run
-   `merod` directly.
+2. **A running Calimero node** — a local `merod`, or a Calimero Cloud node.
 
 3. **An application installed on that node.** From the
    [app registry](https://apps.calimero.network/), or with the
@@ -29,7 +27,7 @@ connects to a node when the client opens the connection.
 
    <Aside type="caution" title="This is the step people miss">
    Installing an application does **not** create a context, and most of the app
-   tools need one to run against. Create one in the desktop app, or call
+   tools need one to run against. Create one with `meroctl`, or call
    `create_context` — see [contexts and namespaces](/guides/contexts-and-namespaces/).
    </Aside>
 
@@ -60,12 +58,10 @@ Codex CLI uses ~/.codex/config.toml (same fields, TOML syntax).
 package, use `node /abs/path/to/dist/index.js` as the command instead, with
 no args.)
 
-Before adding any environment variables, check whether
-~/.config/calimero/mcp/agent.json exists on my machine. If it does, register
-the server with no env vars at all - that file is a handoff from the
-Calimero desktop app and the server picks up the node URL and credentials
-from it automatically. If it does not exist, ask me for CALIMERO_NODE_URL
-(the node to connect to) and how I want to authenticate - either
+If a merod node runs on this machine, the server finds it on its own (from
+~/.calimero or by probing local ports), so try it with no env vars first.
+Otherwise ask me for CALIMERO_NODE_URL (the node to connect to - a local
+merod or a Calimero Cloud node) and how I want to authenticate - either
 CALIMERO_AUTH_TOKEN (plus optional CALIMERO_REFRESH_TOKEN), or
 CALIMERO_USERNAME plus CALIMERO_PASSWORD - and set those instead. If I don't
 know, ask me to check whether the node has auth enabled at all before
@@ -185,15 +181,11 @@ Then point the client at the built entrypoint, with no arguments:
 
 ## Do you need environment variables?
 
-Usually not. The server discovers a node and an identity on its own:
+Usually not for a local `merod`. The server scans `~/.calimero` for node configs
+and probes common local ports, so a node on this machine is found on its own.
 
-- If the desktop app has written a handoff file (`~/.config/calimero/mcp/agent.json`,
-  from its **Connect AI agent** action), the server reads both the node URL and a
-  token from it — **register with no environment variables at all.**
-- Otherwise it scans `~/.calimero` for node configs and probes common local ports.
-
-Set variables when that is not enough — a remote node, several local nodes, or a
-node with auth enabled and no handoff file. The full list is in
+Set variables when that is not enough — a remote or Cloud node, several local
+nodes, or a node with auth enabled. The full list is in
 [configuration](/reference/configuration/); the resolution order is in
 [node discovery](/understand/node-discovery/) and
 [authentication](/understand/authentication/).
